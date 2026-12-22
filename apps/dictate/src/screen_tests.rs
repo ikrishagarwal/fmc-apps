@@ -76,7 +76,7 @@ fn named_history(start: u8, count: u8) -> History {
         let mut e = Entry::EMPTY;
         e.slot = (start + i as u8) % 16;
         e.note = [start.wrapping_add(i as u8); 16];
-        let name = std::format!("Dicate #{}", start as usize + i + 1);
+        let name = std::format!("Dictate #{}", start as usize + i + 1);
         let preview = std::format!("Transcript number {} with a long preview", start as usize + i);
         e.name_len = name.len() as u8;
         e.name[..name.len()].copy_from_slice(name.as_bytes());
@@ -513,4 +513,62 @@ fn text_chunks_with_invalid_utf8_show_the_empty_fallback() {
     let before = loader.sizes.len();
     loader.show(&mut b, &mut ui, &m);
     assert!(loader.sizes.len() > before);
+}
+
+fn history_texts(m: &Model) -> Vec<std::string::String> {
+    let mut texts = Vec::new();
+    let mut table = Table::new();
+    let mut b = batch();
+    let mut flush = |b: &mut Batch| {
+        for r in lvcmd::records(b.bytes()) {
+            let r = r.unwrap();
+            if let Rec::Text { s, .. } = r {
+                texts.push(std::string::String::from_utf8_lossy(s).into_owned());
+            }
+            lvcmd::apply(&mut table, &r);
+        }
+        b.clear();
+        Ok(())
+    };
+    open_fonts_with(&mut b, &mut flush).unwrap();
+    let mut ui = None;
+    show_with(&mut b, &mut flush, &mut ui, m).unwrap();
+    texts
+}
+
+fn shown(texts: &[std::string::String], s: &str) -> usize {
+    texts.iter().filter(|t| t.as_str() == s).count()
+}
+
+#[test]
+fn history_shows_one_state_at_a_time() {
+    // no notes, nothing pending: the empty state alone
+    for online in [false, true] {
+        let mut m = Model::new();
+        m.screen = Screen::History;
+        m.browser.online = online;
+        let t = history_texts(&m);
+        assert_eq!(shown(&t, "No notes yet"), 1, "{t:?}");
+        assert_eq!(shown(&t, "Hold on Home"), 1, "{t:?}");
+        assert_eq!(shown(&t, "Retry"), 0, "{t:?}");
+        assert_eq!(shown(&t, "0 notes"), 0, "{t:?}");
+    }
+
+    // the phone did not answer: the offline line and Retry, no empty state
+    let mut m = Model::new();
+    m.screen = Screen::History;
+    m.browser.failed = true;
+    let t = history_texts(&m);
+    assert_eq!(shown(&t, "Offline - tap Retry"), 1, "{t:?}");
+    assert_eq!(shown(&t, "Retry"), 1, "{t:?}");
+    assert_eq!(shown(&t, "No notes yet"), 0, "{t:?}");
+
+    // still asking the phone: only the loading line
+    let mut m = Model::new();
+    m.screen = Screen::History;
+    m.browser.busy = true;
+    let t = history_texts(&m);
+    assert_eq!(shown(&t, "Loading notes..."), 1, "{t:?}");
+    assert_eq!(shown(&t, "No notes yet"), 0, "{t:?}");
+    assert_eq!(shown(&t, "Retry"), 0, "{t:?}");
 }

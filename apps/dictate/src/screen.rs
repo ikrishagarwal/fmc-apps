@@ -1,4 +1,4 @@
-//! Dicate's LVGL screens: stock widgets, the system font and native scrolling for history and notes.
+//! Dictate's LVGL screens: stock widgets, the system font and native scrolling for history and notes.
 
 use crate::model::{ErrorKind, Model, Phase, Save, Screen};
 use cmf_wp2_app::lv::*;
@@ -367,7 +367,7 @@ fn home(b: &mut Batch, flush: &mut Flush<'_>, m: &Model) -> Result<Ui, LvError> 
     let title = centered(
         b,
         chrome,
-        "Dicate",
+        "Dictate",
         320,
         40,
         FONT_UI,
@@ -601,7 +601,7 @@ fn processing(b: &mut Batch, flush: &mut Flush<'_>, m: &Model) -> Result<Ui, LvE
     centered(
         b,
         page,
-        "Dicate",
+        "Dictate",
         320,
         40,
         FONT_UI,
@@ -957,33 +957,33 @@ fn history(b: &mut Batch, flush: &mut Flush<'_>, m: &Model) -> Result<Ui, LvErro
     let (page, _bar) = stock::page(b)?;
     let mut ui = Ui::new(page);
     stock::title(b, page, "History")?;
+    let entries = m.visible_history();
+    let count = entries.len as usize;
+    // One state at a time: loading, the phone could not be reached, no notes, or the list.
+    let failed = m.browser.failed && !m.browser.busy;
+    let empty = count == 0 && !m.browser.busy && !failed;
     let mut sub = Text::new();
-    if m.browser.online {
-        if m.browser.busy {
-            sub.push("Loading notes...");
-        } else if m.browser.failed {
-            sub.push("Offline - tap Retry");
-        } else if m.browser.history.len == 0 {
-            sub.push("0 notes");
-        } else {
-            sub.push("Notes ");
-            sub.u32(m.browser.offset + 1);
-            sub.push("-");
-            sub.u32(m.browser.offset + m.browser.history.len as u32);
-            sub.push(" of ");
-            sub.u32(m.browser.total);
-        }
+    if m.browser.busy {
+        sub.push("Loading notes...");
+    } else if failed {
+        sub.push("Offline - tap Retry");
+    } else if empty {
+        // the empty block below says it; no count line over it
+    } else if m.browser.online {
+        sub.push("Notes ");
+        sub.u32(m.browser.offset + 1);
+        sub.push("-");
+        sub.u32(m.browser.offset + count as u32);
+        sub.push(" of ");
+        sub.u32(m.browser.total);
     } else {
-        let n = m.visible_history().len;
-        if n == 0 {
-            sub.push("No notes yet");
-        } else {
-            sub.u32(n as u32);
-            sub.push(" saved");
-        }
+        sub.u32(count as u32);
+        sub.push(" saved");
     }
-    let _st = column_label(b, page, sub.as_str(), 434, 28, FONT_SMALL, stock::GREY)?;
-    if m.browser.failed {
+    if !sub.as_str().is_empty() {
+        column_label(b, page, sub.as_str(), 434, 28, FONT_SMALL, stock::GREY)?;
+    }
+    if failed {
         room(b, flush, BUTTON_BUDGET)?;
         let retry = button(
             b,
@@ -997,8 +997,6 @@ fn history(b: &mut Batch, flush: &mut Flush<'_>, m: &Model) -> Result<Ui, LvErro
         )?;
         ui.bind(retry, Input::Retry);
     }
-    let entries = m.visible_history();
-    let count = entries.len as usize;
     for i in 0..count {
         let Some(entry) = entries.get(i) else { break };
         room(b, flush, ROW_BUDGET)?;
@@ -1008,7 +1006,7 @@ fn history(b: &mut Batch, flush: &mut Flush<'_>, m: &Model) -> Result<Ui, LvErro
         let row = history_row(b, page, name, line)?;
         ui.bind(row, Input::Row(i));
     }
-    if count == 0 && !m.browser.online {
+    if empty {
         column_label(b, page, "No notes yet", 340, 40, FONT_UI, stock::WHITE)?;
         column_label(b, page, "Hold on Home", 340, 28, FONT_SMALL, stock::GREY)?;
     } else {
