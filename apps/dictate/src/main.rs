@@ -4,7 +4,7 @@
     cfg_attr(target_os = "none", no_std)
 )]
 
-//! Dicate: hold the round button, speak, and release. The watch streams 8 kHz ADPCM to FMC Companion's
+//! Dictate: hold the round button, speak, and release. The watch streams 8 kHz ADPCM to FMC Companion's
 //! `audio.transcribe`, then saves and shows the text.
 
 #[cfg_attr(not(any(target_os = "none", wp2_sim)), allow(dead_code))]
